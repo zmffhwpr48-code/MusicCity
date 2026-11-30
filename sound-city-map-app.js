@@ -90,6 +90,7 @@
           <button type="button" name="splitEmptyPlot" hidden>부지 나누기</button>
         </div>
         <form hidden novalidate aria-label="건물 디자인 편집">
+          <div class="design-fields">
           <strong>건물 디자인</strong>
           <button type="button" name="resetDesign">디자인 초기화</button>
           <div class="design-transfer">
@@ -125,12 +126,15 @@
               <label>왼쪽 <input name="left" type="color"></label>
             </details>
           </div>
-          <button type="submit" class="design-apply" style="width:100%;min-height:44px;font-size:15px;font-weight:700;margin-bottom:6px">적용</button>
           <div class="building-actions">
             <button type="button" name="swapBuilding">이동 / 위치 교환</button>
             <button type="button" name="splitPlot" hidden>부지 나누기</button>
             <button type="button" name="deleteBuilding" aria-describedby="building-delete-help">건물 삭제</button>
             <small id="building-delete-help" hidden>음악이 연결된 건물은 확인 후 삭제할 수 있어요.</small>
+          </div>
+          </div>
+          <div class="design-footer">
+            <button type="submit" class="design-apply">적용</button>
           </div>
         </form>
         <output>드래그 · 방향키로 이동 / 휠로 확대·축소</output>`;
@@ -236,9 +240,9 @@
       const daylight = [
         {minute:0,brightness:.88,saturation:.9,tint:[5,8,24],alpha:.12},
         {minute:300,brightness:1.15,saturation:.88,tint:[88,75,137],alpha:.16},
-        {minute:480,brightness:1.8,saturation:1.02,tint:[209,165,92],alpha:.13},
-        {minute:720,brightness:2.15,saturation:.92,tint:[157,199,219],alpha:.12},
-        {minute:960,brightness:1.95,saturation:1,tint:[194,185,130],alpha:.10},
+        {minute:480,brightness:1.3,saturation:1,tint:[209,165,92],alpha:.045},
+        {minute:720,brightness:1.4,saturation:1,tint:[157,199,219],alpha:.035},
+        {minute:960,brightness:1.35,saturation:1,tint:[194,185,130],alpha:.035},
         {minute:1080,brightness:1.45,saturation:1.15,tint:[227,106,61],alpha:.24},
         {minute:1200,brightness:1.05,saturation:1.05,tint:[80,65,126],alpha:.13},
         {minute:1380,brightness:.88,saturation:.9,tint:[5,8,24],alpha:.12},
@@ -527,6 +531,18 @@
         }
       }
 
+      function addStreetLamps(tile,destination) {
+        const dx=tile.col*blockSize,dy=tile.row*blockSize;
+        for (const column of roads.slice(0,-1)) {
+          for (const row of roads.slice(0,-1)) {
+            for (const offset of [52,148]) {
+              const x=dx+column+21,y=dy+row+offset;
+              if (tile.row===0 && y>waterTop && y<waterBottom) continue;
+              destination.push({x,y,lamp:true});
+            }
+          }
+        }
+      }
       function addBlocks(columns, destination, rows=roads.slice(0,-1), river=-200) {
       for (const x of columns) {
         for (const y of rows) {
@@ -549,12 +565,7 @@
       }
       }
       addBlocks(roads.slice(0,-1), objects);
-      for (const x of roads) {
-        for (let y = -570; y < 800; y += 92) {
-          if (y < waterBottom && y > waterTop) continue;
-          objects.push({ x:x+21, y, lamp:true });
-        }
-      }
+      addStreetLamps(origin,objects);
 
       const ripples = Array.from({length:520}, () => ({
         x:-600+random()*1390, y:waterTop+5+random()*136, length:3+random()*18
@@ -639,12 +650,7 @@
           Math.imul(tile.row%7===0 ? tile.row/7 : tile.row+100003,19349663)) >>> 0;
         addBlocks(columns,added,rows,tile.row===0 ? -200 : NaN);
         seed = previousSeed;
-        for (const x of columns) {
-          for (let y=dy-570; y<dy+800; y+=92) {
-            if (tile.row===0 && y>waterTop && y<waterBottom) continue;
-            added.push({x:x+21,y,lamp:true});
-          }
-        }
+        addStreetLamps(tile,added);
         for (const object of added) {
           object.district = id;
           objects.push(object);

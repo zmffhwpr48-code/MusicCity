@@ -635,8 +635,33 @@ sound-city-map output { position:absolute; left:16px; bottom:16px; pointer-event
 sound-city-map form {
   width: min(332px, calc(100% - 32px));
   max-height: calc(100% - 105px);
-  overflow: auto;
+  padding: 0;
+  overflow: hidden;
   border: 1px solid #53617a;
+}
+sound-city-map form:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+sound-city-map .design-fields {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  scroll-padding-block: 12px;
+}
+sound-city-map .design-footer {
+  flex-shrink: 0;
+  padding: 10px 12px;
+  border-top: 1px solid #46516a;
+  background: #101526;
+}
+sound-city-map .design-footer .design-apply {
+  width: 100%;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
 }
 sound-city-map form select, sound-city-map form input, sound-city-map form button {
   background: #202b41;
@@ -1007,11 +1032,11 @@ sound-city-map > .scene-structures { pointer-events: none; }
 .app { caret-color: transparent; }
 .app :is(.map-header, .playlist-header, .legend, .map-label, .zoom,
   .editor-section > summary, .time-panel > summary, .add-track-toggle, button,
-  sound-city-map form > strong) {
+  sound-city-map .design-fields > strong) {
   -webkit-user-select: none;
   user-select: none;
 }
-.app :is(.map-header, .playlist-header, .map-label, sound-city-map form > strong) {
+.app :is(.map-header, .playlist-header, .map-label, sound-city-map .design-fields > strong) {
   cursor: default;
 }
 .app :is(input, textarea, [contenteditable="true"]) {

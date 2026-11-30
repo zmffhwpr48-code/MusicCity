@@ -152,7 +152,6 @@
   let library = { id: "library", playlists: [], selectedPlaylistId: null, links: {}, genres: [] };
   let queue = null;
   let queuePlaylistId = null;
-  let shuffle = false;
   let repeat = 0;
 
   function genreNames() {
@@ -492,7 +491,7 @@
       renderPlaylists();
     }
     if (!saved) return;
-    if (queuePlaylistId === playlistId && !shuffle && queue) {
+    if (queuePlaylistId === playlistId && queue) {
       queue = order.filter(id => tracks.some(track => track.id === id && track.hasAudio));
       refreshPlayer();
     }
@@ -529,7 +528,6 @@
     $("#playlist-rename").disabled = saving || !playlist;
     $("#playlist-delete").disabled = saving || !playlist;
     $("#playlist-play").disabled = !playlist?.trackIds.some(id => tracks.some(track => track.id === id && track.hasAudio));
-    $("#playlist-shuffle").setAttribute("aria-pressed", String(shuffle));
     const repeatText = ["반복 끔", "전체 반복", "한 곡 반복"][repeat];
     $("#playlist-repeat").textContent = repeatText;
     $("#playlist-repeat").setAttribute("aria-label", repeatText);
@@ -639,14 +637,6 @@
     }
     queue = [...playable];
     queuePlaylistId = playlistId;
-    if (shuffle) {
-      for (let i = queue.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [queue[i], queue[j]] = [queue[j], queue[i]];
-      }
-      const index = queue.indexOf(startId);
-      if (index >= 0) queue.unshift(...queue.splice(index, 1));
-    }
     void playTrack(queue.includes(startId) ? startId : queue[0], false);
   }
 
@@ -1420,10 +1410,6 @@
     $("#playlist-play").addEventListener("click", () => {
       const playlist = currentPlaylist();
       if (playlist) playQueue(playlist.trackIds, playlist.trackIds[0], playlist.id);
-    });
-    $("#playlist-shuffle").addEventListener("click", () => {
-      shuffle = !shuffle;
-      renderPlaylists();
     });
     $("#playlist-repeat").addEventListener("click", () => {
       repeat = (repeat + 1) % 3;

@@ -111,6 +111,8 @@
   const prevButton = $("#play-prev");
   const nextButton = $("#play-next");
   const seek = $("#play-seek");
+  const volumeInput = $("#play-volume");
+  const volumeOutput = $("#play-volume-value");
   const linkButton = $("#link-track");
   const unlinkButton = $("#unlink-track");
   const status = $("#playlist-feedback");
@@ -153,6 +155,22 @@
   let queue = null;
   let queuePlaylistId = null;
   let repeat = 0;
+  const playlistMapViewKey = "sound-city-playlist-map-view-v1";
+  let playlistMapView = "playlist";
+  try {
+    const stored = localStorage.getItem(playlistMapViewKey);
+    if (stored === "playlist" || stored === "track") playlistMapView = stored;
+  } catch {}
+  $("#playlist-map-view").value = playlistMapView;
+  const volumeStorageKey = "sound-city-player-volume-v1";
+  try {
+    const stored = localStorage.getItem(volumeStorageKey);
+    if (stored !== null && stored.trim() !== "") {
+      const value = Number(stored);
+      if (Number.isFinite(value) && value >= 0 && value <= 1) audio.volume = value;
+    }
+  } catch {}
+  refreshVolumeControls();
 
   function genreNames() {
     return [...new Set([...defaultGenres, ...(library.genres ?? []), ...tracks.map(track => track.genre)])]
@@ -589,17 +607,6 @@
       rows.push(empty);
     }
     $("#playlist-tracks").replaceChildren(...rows);
-    $("#playlist-links").replaceChildren(...Object.entries(library.links).map(([buildingId, playlistId]) => {
-      const linked = library.playlists.find(item => item.id === playlistId);
-      const item = document.createElement("li");
-      const text = document.createElement("span");
-      text.textContent = `${buildingId} · ${linked?.name ?? ""}`;
-      item.dataset.buildingId = buildingId;
-      const unlink = button("연결 해제", "unlink", saving);
-      unlink.setAttribute("aria-label", `${buildingId} 플레이리스트 연결 해제`);
-      item.append(text, unlink);
-      return item;
-    }));
   }
 
   async function editLibrary(change) {
@@ -629,7 +636,17 @@
     return editLibrary(next => change(next.playlists.find(item => item.id === id)));
   }
 
-  function playQueue(ids, startId = ids[0], playlistId = null) {
+  function focusPlaybackBuilding(track, { focusPlaylist = false } = {}) {
+    if (queue !== null && queuePlaylistId && playlistMapView === "playlist") {
+      if (!focusPlaylist) return;
+      const buildingId = Object.keys(library.links).find(id => library.links[id] === queuePlaylistId);
+      if (buildingId) map.focusBuilding?.(buildingId, { playback: true });
+      return;
+    }
+    if (track?.buildingId) map.focusBuilding?.(track.buildingId, { playback: true });
+  }
+
+  function playQueue(ids, startId = ids[0], playlistId = null, { focusPlaylist = true } = {}) {
     const playable = ids.filter(id => tracks.some(track => track.id === id && track.hasAudio));
     if (!playable.length) {
       notify("재생 가능한 음원이 없어요. 곡 보관함에서 음원을 추가해 주세요.", true);
@@ -637,7 +654,7 @@
     }
     queue = [...playable];
     queuePlaylistId = playlistId;
-    void playTrack(queue.includes(startId) ? startId : queue[0], false);
+    void playTrack(queue.includes(startId) ? startId : queue[0], false, { focusPlaylist });
   }
 
   function playbackTracks() {
@@ -730,6 +747,13 @@
     if (!Number.isFinite(seconds)) return "0:00";
     const value = Math.floor(seconds);
     return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
+  }
+
+  function refreshVolumeControls() {
+    const percent = Math.round((audio.muted ? 0 : audio.volume) * 100);
+    volumeInput.value = String(percent);
+    volumeInput.setAttribute("aria-valuetext", `${percent}%`);
+    volumeOutput.textContent = `${percent}%`;
   }
 
   function refreshPlayer() {
@@ -884,13 +908,32 @@
     refreshPlayer();
   }
 
-  async function playTrack(id, toggleIfSame = true) {
+  async function replaceLoadedAudio(id, file) {
+    if (audio.dataset.trackId !== id) return;
+    const resume = !audio.paused && !audio.ended;
+    unloadAudio();
+    const requestId = playbackRequest;
+    try {
+      activeAudioURL = URL.createObjectURL(file);
+      audio.dataset.trackId = id;
+      audio.src = activeAudioURL;
+      if (resume) await audio.play();
+    } catch {
+      if (requestId === playbackRequest) {
+        notify("음원 파일은 저장했지만 자동으로 재생하지 못했어요. 재생 버튼을 눌러 주세요.", true);
+      }
+    } finally {
+      if (requestId === playbackRequest) refreshPlayer();
+    }
+  }
+
+  async function playTrack(id, toggleIfSame = true, { focusPlaylist = false } = {}) {
     const track = tracks.find(item => item.id === id);
     if (!track) return;
     selectedTrackId = id;
     syncBuildings(Object.keys(library.links));
     renderTracks();
-    if (track.buildingId) map.focusBuilding?.(track.buildingId);
+    focusPlaybackBuilding(track, { focusPlaylist });
 
     if (!track.hasAudio) {
       unloadAudio();
@@ -1107,6 +1150,10 @@
     $("#edit-track-artist").value = track.artist;
     const genre = $("#edit-track-genre");
     genre.value = track.genre ?? "";
+    $("#edit-track-file").value = "";
+    $("#edit-track-current-file").textContent = track.hasAudio
+      ? `현재 음원: ${track.fileName || "등록된 음원 파일"}`
+      : "현재 등록된 음원 파일이 없어요.";
     refreshGenreOptions();
     $("#edit-track-feedback").textContent = "";
     dialog.showModal();
@@ -1132,22 +1179,34 @@
       feedback.textContent = "곡 제목과 아티스트를 입력해 주세요.";
       return;
     }
-    const changed = { ...track, title, artist, genre };
+    const fileInput = $("#edit-track-file");
+    const file = fileInput.files[0] ?? null;
+    if (file && !isAudioFile(file)) {
+      feedback.textContent = "오디오 파일을 선택해 주세요.";
+      return;
+    }
+    const changed = {
+      ...track, title, artist, genre,
+      ...(file ? { hasAudio: true, fileName: file.name } : {})
+    };
     const saveButton = $("#edit-track-form button[type=submit]");
     saving = true;
     saveButton.disabled = true;
+    fileInput.disabled = true;
     $("#edit-track-cancel").disabled = true;
     feedback.textContent = "저장 중이에요.";
     try {
-      await writeRecords([changed]);
+      await writeRecords([changed], file);
       tracks = tracks.map(item => item.id === track.id ? changed : item);
       dialog.close();
-      notify(`「${title}」의 곡 정보를 수정했어요.`);
+      notify(`「${title}」의 ${file ? "곡 정보와 음원 파일을" : "곡 정보를"} 수정했어요.`);
+      if (file) void replaceLoadedAudio(track.id, file);
     } catch (error) {
       feedback.textContent = `저장하지 못했어요. 다시 시도해 주세요. (${error?.name ?? "오류"})`;
     } finally {
       saving = false;
       saveButton.disabled = false;
+      fileInput.disabled = false;
       $("#edit-track-cancel").disabled = false;
       renderTracks();
     }
@@ -1187,14 +1246,13 @@
       $("#add-menu").open = false;
       setPlaylistTab("library");
       searchInput.value = "";
-      renderTracks();
       notify(`「${title}」 추가 완료${file ? " · 음원도 브라우저에 저장했어요." : " · 음원 파일 없이 정보만 저장했어요."}`);
     } catch (error) {
       notify(`곡을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요. (${error?.name ?? "오류"})`, true);
     } finally {
       saving = false;
       form.querySelector("button[type=submit]").disabled = false;
-      refreshBuildingControls();
+      renderTracks();
     }
   }
 
@@ -1293,6 +1351,9 @@
     });
     $("#edit-track-dialog").addEventListener("cancel", event => {
       if (saving) event.preventDefault();
+    });
+    $("#edit-track-dialog").addEventListener("close", () => {
+      $("#edit-track-file").value = "";
     });
     $("#add-playlist-form").addEventListener("submit", async event => {
       event.preventDefault();
@@ -1402,8 +1463,13 @@
       }
       if (event.target.closest(".track-main")) {
         editableTrackId = row.dataset.id;
-        if (audio.dataset.trackId !== row.dataset.id) playQueue(playlist.trackIds, row.dataset.id, playlist.id);
-        else renderTracks();
+        if (audio.dataset.trackId !== row.dataset.id || queue === null || queuePlaylistId !== playlist.id) {
+          const focusPlaylist = queue === null || queuePlaylistId !== playlist.id;
+          playQueue(playlist.trackIds, row.dataset.id, playlist.id, { focusPlaylist });
+        } else {
+          renderTracks();
+          focusPlaybackBuilding(tracks.find(track => track.id === row.dataset.id));
+        }
         return;
       }
     });
@@ -1415,14 +1481,14 @@
       repeat = (repeat + 1) % 3;
       renderPlaylists();
     });
-    $("#link-playlist").addEventListener("click", assignPlaylist);
-    $("#playlist-links").addEventListener("click", event => {
-      const row = event.target.closest("[data-building-id]");
-      if (row && event.target.closest("button")) {
-        const id = row.dataset.buildingId;
-        void editLibrary(next => { delete next.links[id]; });
+    $("#playlist-map-view").addEventListener("change", event => {
+      playlistMapView = event.target.value === "track" ? "track" : "playlist";
+      try { localStorage.setItem(playlistMapViewKey, playlistMapView); } catch {}
+      if (queue !== null && queuePlaylistId && audio.dataset.trackId) {
+        focusPlaybackBuilding(tracks.find(track => track.id === audio.dataset.trackId), { focusPlaylist: true });
       }
     });
+    $("#link-playlist").addEventListener("click", assignPlaylist);
     searchInput.addEventListener("input", renderTracks);
     sortInput.addEventListener("change", renderTracks);
     list.addEventListener("change", event => {
@@ -1447,14 +1513,15 @@
       if (event.target.closest(".track-edit")) openTrackEditor(item.dataset.id);
       else if (event.target.closest(".track-main")) {
         editableTrackId = item.dataset.id;
+        queue = null;
+        queuePlaylistId = null;
         if (audio.dataset.trackId !== item.dataset.id) {
-          queue = null;
           void playTrack(item.dataset.id, false);
         }
         else {
           renderTracks();
           const track=tracks.find(track=>track.id===item.dataset.id);
-          if (track?.buildingId) map.focusBuilding?.(track.buildingId);
+          focusPlaybackBuilding(track);
         }
       }
     });
@@ -1474,6 +1541,15 @@
         audio.currentTime = Number(seek.value) / 1000 * audio.duration;
       }
     });
+    volumeInput.addEventListener("input", () => {
+      const value = Number(volumeInput.value);
+      if (!Number.isFinite(value)) return;
+      audio.volume = Math.max(0, Math.min(1, value / 100));
+      audio.muted = false;
+      refreshVolumeControls();
+      try { localStorage.setItem(volumeStorageKey, String(audio.volume)); } catch {}
+    });
+    audio.addEventListener("volumechange", refreshVolumeControls);
     for (const name of ["timeupdate", "loadedmetadata", "durationchange", "play", "pause", "emptied"]) {
       audio.addEventListener(name, refreshPlayer);
     }
@@ -1501,6 +1577,7 @@
       const track = selectedBuildingId ? linkedTo(selectedBuildingId) : null;
       if (track) {
         queue = null;
+        queuePlaylistId = null;
         void playTrack(track.id, false);
       }
       refreshBuildingControls();

@@ -137,7 +137,7 @@
             <button type="submit" class="design-apply">적용</button>
           </div>
         </form>
-        <output>드래그 · 방향키로 이동 / 휠로 확대·축소</output>`;
+        <output role="status">드래그 · 방향키로 이동 / 휠로 확대·축소</output>`;
       const canvas = root.querySelector('canvas');
       const trafficCanvas = root.querySelector(".traffic");
       const trafficContext = trafficCanvas.getContext("2d");
@@ -381,6 +381,24 @@
       let saved = {};
       try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch {}
       const status = root.querySelector(':scope > output');
+      let statusTimer;
+      function showStatus(message) {
+        clearTimeout(statusTimer);
+        status.textContent = message ?? "";
+        status.hidden = !status.textContent;
+        if (!status.hidden) {
+          statusTimer = setTimeout(() => {
+            status.hidden = true;
+            statusTimer = undefined;
+          }, 3000);
+        }
+      }
+      this.dismissStatus = () => {
+        clearTimeout(statusTimer);
+        statusTimer = undefined;
+        status.hidden = true;
+      };
+      showStatus(idleMessage);
       const [zoomIn, zoomOut, addDistrict, removeDistrict, undoButton] = root.querySelectorAll(".zoom button");
       const redoButton = document.createElement("button");
       redoButton.type = "button";
@@ -480,9 +498,9 @@
         }
         try {
           localStorage.setItem(layoutKey, JSON.stringify(layout));
-          status.textContent = message;
+          showStatus(message);
         } catch {
-          status.textContent = message + " · 브라우저 저장 불가";
+          showStatus(message + " · 브라우저 저장 불가");
         }
       }
 
@@ -525,9 +543,9 @@
         invalidateWorldPreview();
         try {
           localStorage.setItem(storageKey, JSON.stringify(saved));
-          status.textContent = message;
+          showStatus(message);
         } catch {
-          status.textContent = message + " · 브라우저 저장 불가";
+          showStatus(message + " · 브라우저 저장 불가");
         }
       }
 
@@ -896,24 +914,71 @@
         }
       }
       const riverCrossings = [-400,0,400];
+      let riverElapsed=0,lastRiverTime;
+      let riverMotion={x:Infinity,direction:1,moving:false};
+      function bridgeReserved(bridgeX) {
+        return effects.boat && riverMotion.moving && Math.abs(riverMotion.x-bridgeX)<=110;
+      }
+      function bridgeOccupied(tile,crossing) {
+        const active=effects.cars && scale>=.5 &&
+          intersectsView(tile.col*blockSize-600,-600,districtSize,districtSize,0,30);
+        let occupied=false;
+        for (const car of trafficByDistrict.get(key(tile)) ?? []) {
+          if (!car.to || car.from.x!==crossing || car.to.x!==crossing ||
+              Math.min(car.from.y,car.to.y)>=waterTop || Math.max(car.from.y,car.to.y)<=waterBottom) continue;
+          const forward=car.to.y>car.from.y;
+          const entry=Math.abs((forward ? waterTop : waterBottom)-car.from.y)-12;
+          const exit=Math.abs((forward ? waterBottom : waterTop)-car.from.y)+10;
+          if (car.distance<=entry || car.distance>=exit) continue;
+          if (active) occupied=true;
+          else car.distance=Math.min(199,exit+1);
+        }
+        return occupied;
+      }
       function bridgeOpening(boatX, bridgeX) {
         if (!effects.boat) return 0;
         const amount = Math.max(0,Math.min(1,(88-Math.abs(boatX-bridgeX))/52));
         return amount*amount*(3-2*amount);
       }
+      function advanceRiverTraffic(now) {
+        const elapsed=lastRiverTime===undefined ? 0 : Math.max(0,Math.min(.05,(now-lastRiverTime)/1000));
+        lastRiverTime=now;
+        const columns=[...open.values()].filter(tile=>tile.row===0 && isCity(tile)).map(tile=>tile.col);
+        const left=Math.min(...columns)*blockSize-690;
+        const right=Math.max(...columns)*blockSize+890;
+        const speed=28,duration=(right-left)/speed,cycleLength=duration+30;
+        function position(time) {
+          const cycle=time%cycleLength;
+          const direction=Math.floor(time/cycleLength)%2 ? -1 : 1;
+          return {x:(direction===1 ? left : right)+direction*(cycle-3)*speed,
+            direction,moving:cycle>=3 && cycle<duration+3};
+        }
+        let step=elapsed;
+        const current=position(riverElapsed);
+        const next=position(riverElapsed+step);
+        if (current.moving && next.moving && current.direction===next.direction) {
+          for (const tile of open.values()) {
+            if (tile.row!==0 || !isCity(tile)) continue;
+            for (const crossing of riverCrossings) {
+              const bridgeX=tile.col*blockSize+crossing;
+              const ahead=(bridgeX-next.x)*next.direction;
+              if (ahead<=0 || ahead>110 || !bridgeOccupied(tile,crossing)) continue;
+              const room=(bridgeX-current.x)*current.direction-100;
+              step=Math.min(step,Math.max(0,room/speed));
+            }
+          }
+        }
+        riverElapsed+=step;
+        riverMotion=position(riverElapsed);
+        return riverMotion;
+      }
       function drawRiverTraffic(now) {
-        if (!effects.boat) return Infinity;
-        const elapsed = (now-firstTrafficFrame)/1000;
-        const columns = [...open.values()].filter(tile => tile.row===0 && isCity(tile)).map(tile => tile.col);
-        const left = Math.min(...columns)*blockSize-690;
-        const right = Math.max(...columns)*blockSize+890;
-        const boatSpeed = 28;
-        const duration = (right-left)/boatSpeed;
-        const cycleLength = duration+30;
-        const cycle = elapsed%cycleLength;
-        const direction = Math.floor(elapsed/cycleLength)%2 ? -1 : 1;
-        const boatX = (direction===1 ? left : right)+direction*(cycle-3)*boatSpeed;
-        const moving = effects.boat && cycle>=3 && cycle<duration+3;
+        if (!effects.boat) {
+          lastRiverTime=undefined;
+          riverMotion={x:Infinity,direction:1,moving:false};
+          return Infinity;
+        }
+        const {x:boatX,direction,moving}=advanceRiverTraffic(now);
         const riverY = (waterTop+waterBottom)/2;
         for (const tile of open.values()) {
           if (tile.row!==0 || !isCity(tile)) continue;
@@ -1101,7 +1166,7 @@
         ctx = trafficContext;
         try {
           firstTrafficFrame ??= now;
-          const boatX = drawRiverTraffic(now);
+          drawRiverTraffic(now);
           const carDistricts=effects.cars && scale>=.5 ? open : [];
           for (const [id,tile] of carDistricts) {
             if (!isCity(tile)) continue;
@@ -1111,7 +1176,7 @@
               trafficByDistrict.set(id, [0,1,2].map((index) => {
                 const from = index === 0 ? {x:0,y:0} : {x:trafficRoads[index*2],y:trafficRoads[(index+2)%trafficRoads.length]};
                 const to = index === 0 ? {x:0,y:-200} : chooseTrafficTurn(tile,from.x,from.y);
-                return {from,to,distance:index === 0 ? 100 : 25+index*51,
+                return {from,to,distance:index === 0 ? 0 : 25+index*51,
                   wheelAngle:0,speed:23+Math.random()*10,color:["#6487a1","#ac725e","#84947e"][index]};
               }));
             }
@@ -1122,7 +1187,7 @@
                   Math.min(car.from.y,car.to.y)<waterTop &&
                   Math.max(car.from.y,car.to.y)>waterBottom &&
                   riverCrossings.includes(car.from.x) &&
-                  bridgeOpening(boatX,ox+car.from.x)>0) {
+                  bridgeReserved(ox+car.from.x)) {
                 const bank = car.to.y>car.from.y ? waterTop : waterBottom;
                 const stop = Math.abs(bank-car.from.y)-12;
                 if (car.distance<=stop) travel = Math.min(travel,stop-car.distance);
@@ -1297,7 +1362,12 @@
       };
       function drawMusicBadge(building) {
         if (building.cachedSprite) return;
-        const badgeColor = building.trackId === selectedMusicTrackId ? "#60b8ff" : "#ffcc70";
+        const isPlaylist = root.getBuildingTrackAssignments?.(building.id)
+          ?.some(id => id.startsWith("playlist:")) ?? false;
+        const isSelected = building.trackId === selectedMusicTrackId;
+        const badgeColor = isPlaylist
+          ? "#bd8bff"
+          : (isSelected ? "#60b8ff" : "#ffcc70");
         const {x,y,width:w,depth:d,height:h,top} = building;
         const [cx,roofY] = project(x+w/2,y+d/2,h+(roofHeights[top] ?? 0));
         const cy = roofY-15;
@@ -2413,14 +2483,14 @@
         resetDraft = undefined;
         undoButton.disabled = !undoHistory.length;
         if (keepView) {
-          status.textContent = message + (mode==="add" ? " · 계속 추가 가능 · 우클릭 또는 같은 버튼으로 종료" :
-            mode==="remove" ? " · 계속 삭제 가능 · 우클릭 또는 같은 버튼으로 종료" : "");
+          showStatus(message + (mode==="add" ? " · 계속 추가 가능 · 우클릭 또는 같은 버튼으로 종료" :
+            mode==="remove" ? " · 계속 삭제 가능 · 우클릭 또는 같은 버튼으로 종료" : ""));
           draw();
           return;
         }
-        status.textContent = message ?? (mode==="add" ? "파란 구역을 연속 선택해 추가 · 우클릭 또는 같은 버튼으로 종료" :
+        showStatus(message ?? (mode==="add" ? "파란 구역을 연속 선택해 추가 · 우클릭 또는 같은 버튼으로 종료" :
           mode==="remove" ? (targets.length ? "빨간 구역을 연속 선택해 삭제 · 우클릭 또는 같은 버튼으로 종료" : "삭제할 추가 구역이 없어요 · 우클릭으로 종료") :
-          "드래그 · 방향키로 이동 / 휠로 확대·축소");
+          "드래그 · 방향키로 이동 / 휠로 확대·축소"));
         overview = true;
         zoomIn.disabled = false;
         resize();
@@ -2525,9 +2595,9 @@
         invalidateWorldPreview();
         try {
           localStorage.setItem(mergeStorageKey,JSON.stringify(mergeRecords));
-          status.textContent=message;
+          showStatus(message);
         } catch {
-          status.textContent=message+" · 브라우저 저장 불가";
+          showStatus(message+" · 브라우저 저장 불가");
         }
       }
       function restoreMergedPlots() {
@@ -2692,7 +2762,7 @@
           canvas.focus();
           refreshMergePanel();
         }
-        status.textContent=enabled ? "부지를 드래그로 선택하고 합치기를 눌러 줘 · 같은 버튼 또는 Esc로 종료" : idleMessage;
+        showStatus(enabled ? "부지를 드래그로 선택하고 합치기를 눌러 줘 · 같은 버튼 또는 Esc로 종료" : idleMessage);
         draw();
       }
       mergeButton.addEventListener("click",()=>setMergeMode(!mergeMode));
@@ -2955,7 +3025,7 @@
         editor.hidden=true;
         invalidateWorldPreview();
         draw();
-        status.textContent="건물 디자인 편집을 취소했어요";
+        showStatus("건물 디자인 편집을 취소했어요");
       }
       root.addEventListener("contextmenu",event=>{
         if(editor.hidden)return;
@@ -3105,12 +3175,12 @@
             if (!to || building === swapSource) {
               hovered = undefined;
               draw();
-              status.textContent = "다른 건물이나 빈 부지를 선택해 주세요";
+              showStatus("다른 건물이나 빈 부지를 선택해 주세요");
               return;
             }
             const from = plotsByBuilding.get(swapSource.id);
             if (plotWidth(from)!==plotWidth(to) || plotDepth(from)!==plotDepth(to)) {
-              status.textContent = "같은 크기의 부지끼리 이동하거나 교환할 수 있어.";
+              showStatus("같은 크기의 부지끼리 이동하거나 교환할 수 있어.");
               draw();
               return;
             }
@@ -3125,8 +3195,8 @@
             selectBuilding(building);
             if (!building) selectedPlot = findEmptyPlot(event);
             plotActions.hidden = !selectedPlot;
-            status.textContent = building ? `선택한 건물 · ${building.id} · ${building.trackId ? "곡 배정됨" : "미배정"}`
-              : selectedPlot ? "빈 부지를 선택했어요" : idleMessage;
+            showStatus(building ? `선택한 건물 · ${building.id} · ${building.trackId ? "곡 배정됨" : "미배정"}`
+              : selectedPlot ? "빈 부지를 선택했어요" : idleMessage);
           }
           draw();
         }
@@ -3139,7 +3209,7 @@
         hovered = undefined;
         resetCopyButton();
         editor.hidden = true;
-        status.textContent = "다른 건물이나 빈 부지로 끌어 놓거나 클릭하세요 · Esc로 취소";
+        showStatus("다른 건물이나 빈 부지로 끌어 놓거나 클릭하세요 · Esc로 취소");
         canvas.focus();
         draw();
       });
@@ -3182,7 +3252,7 @@
         }
         if(!window.confirm("노래가 할당되어 있는데 삭제하시겠습니까?"))return;
         if(!root.setBuildingTrackAssignments || !root.getBuildingTrackAssignments) {
-          status.textContent="곡 정보를 불러온 뒤 다시 삭제해 줘.";
+          showStatus("곡 정보를 불러온 뒤 다시 삭제해 줘.");
           return;
         }
         let trackIds=root.getBuildingTrackAssignments(building.id);
@@ -3278,7 +3348,7 @@
           const building = swapSource;
           swapSource = hovered = dropPlot = undefined;
           selectBuilding(building, false);
-          status.textContent = "이동 / 위치 교환을 취소했어요";
+          showStatus("이동 / 위치 교환을 취소했어요");
           draw();
           return;
         }
@@ -3295,8 +3365,9 @@
         const building = buildings.get(id);
         return building ? { ...building, facade: [...(building.facade ?? defaultFacade)] } : null;
       };
-      this.focusBuilding = id => {
-        if (!editor.hidden || !width || !height || !scale) return false;
+      this.focusBuilding = (id, { playback = false } = {}) => {
+        if ((!editor.hidden && (!playback || editor.querySelector(".design-apply").classList.contains("has-changes"))) ||
+            !width || !height || !scale) return false;
         const building=buildings.get(id);
         const plot=plotsByBuilding.get(id);
         if (!building || !plot || !visibleObject(plot)) return false;
@@ -3434,7 +3505,7 @@
         frameSelectedBuilding();
         draw();
         undoButton.disabled=false;
-        status.textContent="디자인을 붙여넣었어요 · 적용을 누르면 저장돼";
+        showStatus("디자인을 붙여넣었어요 · 적용을 누르면 저장돼");
       });
       field("resetDesign").addEventListener("click", () => {
         if (!selected) return;
@@ -3490,7 +3561,7 @@
           try {
             if(error) {
               onFailure?.();
-              status.textContent="작업을 완료하지 못했어요 · "+(error.message??"저장 실패");
+              showStatus("작업을 완료하지 못했어요 · "+(error.message??"저장 실패"));
             } else onSuccess();
           } finally {
             root.inert=wasInert;
@@ -3540,10 +3611,10 @@
               fillDesignEditor(after.design);
               refreshChoices();
               frameSelectedBuilding();
-              status.textContent=(before.label??"디자인 초기화")+" 작업을 다시 실행했어요";
+              showStatus((before.label??"디자인 초기화")+" 작업을 다시 실행했어요");
             }
           });
-          status.textContent=(before.label??"디자인 초기화")+" 작업을 취소했어요";
+          showStatus((before.label??"디자인 초기화")+" 작업을 취소했어요");
         } else {
           const action=undoHistory.pop();
           if(!action)return;
@@ -3582,6 +3653,7 @@
       this.observer.observe(this);
     }
     disconnectedCallback() {
+      this.dismissStatus?.();
       document.removeEventListener("pointerdown",this.closeEffectsOutside,true);
       this.dismissCopyFeedback?.();
       this.stopKeyboardPan?.();

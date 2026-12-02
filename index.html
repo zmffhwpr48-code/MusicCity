@@ -12,7 +12,7 @@
 
 
 
-  <link rel="stylesheet" href="./styles.css?v=designfooter1">
+  <link rel="stylesheet" href="./styles.css?v=edittrackaudio1">
 
 </head>
 
@@ -377,6 +377,14 @@
 
           <button type="button" id="playlist-repeat" aria-label="반복 끔">반복 끔</button>
 
+          <label class="playlist-map-view">
+            <span>재생 중 지도</span>
+            <select id="playlist-map-view">
+              <option value="playlist">플레이리스트 건물 보기</option>
+              <option value="track">곡별 건물 따라가기</option>
+            </select>
+          </label>
+
         </div>
 
       </section>
@@ -407,7 +415,6 @@
 
         </div>
 
-        <ul id="playlist-links" class="playlist-links" aria-label="플레이리스트가 연결된 건물"></ul>
 
       </section>
 
@@ -438,6 +445,12 @@
         </div>
 
         <input type="range" id="play-seek" min="0" max="1000" value="0" disabled aria-label="재생 위치" />
+
+        <div class="player-volume">
+          <label for="play-volume">볼륨</label>
+          <input type="range" id="play-volume" min="0" max="100" step="1" value="100" aria-valuetext="100%" />
+          <output id="play-volume-value" for="play-volume" aria-hidden="true">100%</output>
+        </div>
 
         <audio id="audio-player" preload="metadata"></audio>
 
@@ -489,6 +502,13 @@
 
     </div>
 
+    <label class="field">
+      <span class="field-label">음원 파일 추가·교체</span>
+      <span id="edit-track-current-file" class="edit-track-file-help"></span>
+      <input type="file" id="edit-track-file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.aiff,.opus,.webm" aria-describedby="edit-track-current-file edit-track-file-help" />
+      <small id="edit-track-file-help" class="edit-track-file-help">새 파일을 선택하지 않으면 기존 음원이 유지돼요.</small>
+    </label>
+
     <div class="playlist-actions">
 
       <button type="button" id="edit-track-cancel">취소</button>
@@ -505,9 +525,9 @@
 
 <script src="./building-parts.js?v=standardbuildings1"></script>
 
-<script src="./sound-city-map-app.js?v=sidewalklamps2" defer></script>
+<script src="./sound-city-map-app.js?v=bridgepriority2" defer></script>
 
-<script src="./playlist.js?v=orderedplayback1" defer></script>
+<script src="./playlist.js?v=edittrackaudio1" defer></script>
 
 </body>
 

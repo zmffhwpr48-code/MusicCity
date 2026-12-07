@@ -754,6 +754,8 @@
     volumeInput.value = String(percent);
     volumeInput.setAttribute("aria-valuetext", `${percent}%`);
     volumeOutput.textContent = `${percent}%`;
+    volumeInput.style.setProperty("--vol", `${percent}%`);
+    volumeInput.closest(".player-volume")?.classList.toggle("is-muted", percent === 0);
   }
 
   function refreshPlayer() {

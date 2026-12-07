@@ -864,11 +864,38 @@ sound-city-map .building-actions button:disabled { opacity: .5; }
 }
 .player-controls #play-toggle { background: var(--accent); color: var(--bg); font-weight: 800; }
 #play-time { margin-left: auto; color: var(--text-sub); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#play-seek { display: block; flex: 0 0 100%; width: 100%; height: 5px; margin: 2px 0; accent-color: var(--accent); cursor: pointer; }
-.player-volume { display: flex; flex: 0 0 100%; align-items: center; gap: 8px; min-width: 0; color: var(--text-sub); font-size: 11px; }
-.player-volume label { flex-shrink: 0; }
-#play-volume { flex: 1; min-width: 0; height: 5px; margin: 0; accent-color: var(--accent); cursor: pointer; }
-#play-volume:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* 재생바: 화면 폭 전체, 얇은 하늘색 진행선 */
+#play-seek { display: block; flex: 0 0 100%; width: 100%; height: 4px; margin: 2px 0 4px; accent-color: var(--accent); cursor: pointer; }
+
+/* 볼륨: 재생바와 구분되도록 별도 박스 + 노란색 짧은 슬라이더 */
+.player-volume {
+  display: flex; flex: 0 0 auto; align-self: flex-end; align-items: center; gap: 8px;
+  width: min(220px, 100%); margin-left: auto; padding: 5px 10px;
+  border: 1px solid rgba(255, 200, 61, .22); border-radius: 999px;
+  background: rgba(255, 200, 61, .06);
+  color: var(--song); font-size: 11px;
+}
+.player-volume label { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.player-volume .volume-icon { font-size: 12px; line-height: 1; }
+.player-volume.is-muted { color: var(--text-sub); border-color: var(--border); background: transparent; }
+#play-volume {
+  --vol: 100%;
+  -webkit-appearance: none; appearance: none;
+  flex: 1; min-width: 0; height: 14px; margin: 0; background: transparent; cursor: pointer;
+}
+#play-volume::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 4px;
+  background: linear-gradient(to right, var(--song) 0 var(--vol), #2a3550 var(--vol) 100%);
+}
+#play-volume::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 12px; height: 12px; margin-top: -4px; border-radius: 50%;
+  background: var(--song); border: 2px solid var(--bg);
+}
+#play-volume::-moz-range-track { height: 4px; border-radius: 4px; background: #2a3550; }
+#play-volume::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--song); }
+#play-volume::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--song); border: 2px solid var(--bg); }
+#play-volume:focus-visible { outline: 2px solid var(--song); outline-offset: 3px; border-radius: 4px; }
 #play-volume-value { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 #audio-player { display: none; }
 #play-seek:disabled { opacity: .4; cursor: default; }

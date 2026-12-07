@@ -2008,20 +2008,6 @@
         ctx.restore();
       }
 
-      function shadowHull(points) {
-        const sorted=points.slice().sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
-        const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
-        const lower=[],upper=[];
-        for (const point of sorted) {
-          while (lower.length>1 && cross(lower.at(-2),lower.at(-1),point)<=0) lower.pop();
-          lower.push(point);
-        }
-        for (const point of sorted.slice().reverse()) {
-          while (upper.length>1 && cross(upper.at(-2),upper.at(-1),point)<=0) upper.pop();
-          upper.push(point);
-        }
-        return lower.slice(0,-1).concat(upper.slice(0,-1));
-      }
       let lastShadowPaint=-Infinity;
       let lastShadowView="";
       function paintShadows(force=false) {
@@ -2031,49 +2017,8 @@
         lastShadowView=view;
         lastShadowPaint=now;
         shadowsNeedPaint=false;
+        // 건물·나무 그림자는 그리지 않는다: 그림자 레이어만 비워 둔다.
         shadowContext.clearRect(0,0,width,height);
-        const sun=solarState(timeSettings.minute);
-        if (sun.strength<=0) return;
-        const reach=Math.min(3.8,1/Math.max(.22,sun.altitude))*.9;
-        // Project shadows away from the sun's screen position, with a short noon shadow.
-        const dx=(-Math.sin(sun.azimuth)+.35*Math.cos(sun.azimuth))*reach;
-        const dy=(Math.sin(sun.azimuth)+.35*Math.cos(sun.azimuth))*reach;
-        shadowContext.save();
-        shadowContext.beginPath();
-        for (const tile of open.values()) {
-          const x=tile.col*blockSize-600,y=tile.row*blockSize-600,size=tileSize(tile);
-          [[x,y],[x+size,y],[x+size,y+size],[x,y+size]].forEach((point,i)=> {
-            const [px,py]=project(...point);
-            if (i===0) shadowContext.moveTo(px,py);
-            else shadowContext.lineTo(px,py);
-          });
-          shadowContext.closePath();
-        }
-        shadowContext.clip();
-        shadowContext.beginPath();
-        for (const object of viewObjects()) {
-          if (!visibleObject(object)) continue;
-          let x,y,w,d,h;
-          if (object.building) {
-            const b=object.building;
-            const design=b===selected && !editor.hidden ? {...b,...readDesign()} : b;
-            ({x,y,width:w,depth:d,height:h}=design);
-            if (design.buildingType==="factory") h*=1.5;
-          } else if (object.tree) {
-            x=object.x-object.size*.65; y=object.y-object.size*.65;
-            w=d=object.size*1.3; h=object.size+10;
-          } else continue;
-          if(!intersectsView(x,y,w,d,h,Math.ceil(h*reach*scale+40)))continue;
-          const corners=[[x,y],[x+w,y],[x+w,y+d],[x,y+d]];
-          const projected=corners.concat(corners.map(([x,y])=>[x+dx*h,y+dy*h]))
-            .map(point=>project(...point));
-          const hull=shadowHull(projected);
-          hull.forEach(([px,py],i)=>i===0 ? shadowContext.moveTo(px,py) : shadowContext.lineTo(px,py));
-          shadowContext.closePath();
-        }
-        shadowContext.fillStyle="rgba(13,26,45,"+(.28*sun.strength).toFixed(3)+")";
-        shadowContext.fill();
-        shadowContext.restore();
       }
       function drawScenery(o) {
           if (o.tree) {

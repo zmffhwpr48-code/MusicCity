@@ -1173,3 +1173,8 @@ sound-city-map .effects-feedback:empty { display: none; }
 sound-city-map .height-range-warning:not([hidden]) {
   display: block; margin: 2px 0 8px; color: #ffd08a; font-size: 12px; line-height: 1.45;
 }
+
+sound-city-map .color-row { display: flex; align-items: center; gap: 6px; }
+sound-city-map .color-row > label { flex: 1; min-width: 0; }
+sound-city-map .color-row .color-reset { flex: 0 0 auto; min-height: 28px; padding: 3px 6px; font-size: 11px; white-space: nowrap; cursor: pointer; }
+sound-city-map .color-row .color-reset:disabled { opacity: .45; cursor: default; }

@@ -26,7 +26,12 @@
     const {box,polygon,plane,ctx,project,scale}=a;
     const {x,y,width:w,depth:d,height:h}=b;
     const c=b.facade ?? ["#414961","#242c44","#323b55"];
-    const trim=["#b19972","#594b40","#8c785c"];
+    const defaultTrim=["#b19972","#594b40","#8c785c"];
+    const accessoryColor=normalize(b).accessoryColor;
+    const shade=factor=>"#"+accessoryColor.slice(1).match(/../g)
+      .map(channel=>Math.round(parseInt(channel,16)*factor).toString(16).padStart(2,"0")).join("");
+    const trim=["house","duplex","apartment"].includes(b.buildingType) && accessoryColor!==defaultTrim[0]
+      ? [accessoryColor,shade(.5),shade(.79)] : defaultTrim;
     const glass=["#8aa9ad","#24414e","#536f78"];
     const solid=(u,v,ww,dd,hh,colors=trim,z=0)=>box(x+u,y+v,ww,dd,hh,colors,z);
     const front=(u,z,ww,hh,color)=>polygon([[x+u,y+d+.6,z],[x+u+ww,y+d+.6,z],[x+u+ww,y+d+.6,z+hh],[x+u,y+d+.6,z+hh]],color);
@@ -539,11 +544,13 @@
     }
   }
 
-  const fields = ["buildingType","windowShape","windowLight"];
+  const fields = ["buildingType","windowShape","windowLight","accessoryColor"];
   const decorations = ["balcony","columns","neon","brick","bands","sign"];
   function normalize(b) {
     return {buildingType:Object.hasOwn(types,b.buildingType) ? b.buildingType : "tower",windowShape:b.windowShape === "rectangle" ? "auto" : (b.windowShape ?? "auto"),
-      windowLight:b.windowLight ?? "#f8ca83",signText:b.signText ?? "",
+      windowLight:b.windowLight ?? "#f8ca83",
+      accessoryColor:/^#[0-9a-f]{6}$/i.test(b.accessoryColor ?? "") ? b.accessoryColor.toLowerCase() : "#b19972",
+      signText:b.signText ?? "",
       decorations:[]};
   }
   function isDefault(b) { return JSON.stringify(normalize(b)) === JSON.stringify(normalize({})); }

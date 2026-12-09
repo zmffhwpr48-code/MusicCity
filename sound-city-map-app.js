@@ -105,26 +105,29 @@
           </select></label>
           <label>창문 패턴 <select name="windows">
             <option value="grid">격자형</option><option value="wide">가로형</option>
-            <option value="tall">세로형</option><option value="none">창문 없음</option><option value="glass">통유리형</option><option value="round">원형</option><option value="arch">아치형</option><option value="ribbon">띠창형</option><option value="irregular">불규칙형</option><option value="bay">돌출형</option>
+            <option value="tall">세로형</option><option value="none">창문 없음</option><option value="glass">통유리형</option><option value="round" hidden disabled>원형 (기존 디자인)</option><option value="arch" hidden disabled>아치형 (기존 디자인)</option><option value="ribbon">띠창형</option><option value="irregular">불규칙형</option><option value="bay">돌출형</option>
           </select></label>
 
 <label>창문 형태 <select name="windowShape"><option value="auto">패턴 기본 형태</option><option value="round">원형</option><option value="arch">아치형</option></select></label>
-<label>창문 조명 <input name="windowLight" type="color" value="#f8ca83"></label>
+<div class="color-row"><label>창문 조명 <input name="windowLight" type="color" value="#f8ca83"></label><button type="button" class="color-reset" data-reset-color="windowLight" aria-label="창문 조명 초기화" title="원래 색으로 초기화">초기화</button></div>
 <label>높이 <input name="height" type="number" min="24" max="180" required aria-describedby="height-range-warning"></label>
           <small id="height-range-warning" class="height-range-warning" role="alert" hidden></small>
           <div class="building-colors wall-colors">
-            <label>건물 전체 색 <input name="buildingColor" type="color"></label>
+            <div class="color-row"><label>건물 전체 색 <input name="buildingColor" type="color"></label><button type="button" class="color-reset" data-reset-color="buildingColor" aria-label="건물 전체 색 초기화" title="원래 색으로 초기화">초기화</button></div>
             <button type="button" name="applyBuildingColor" hidden>지붕·외벽에 같은 색 적용</button>
           </div>
-          <label>지붕 <input name="roof" type="color"></label>
+          <div class="color-row"><label>지붕 <input name="roof" type="color"></label><button type="button" class="color-reset" data-reset-color="roof" aria-label="지붕 색 초기화" title="원래 색으로 초기화">초기화</button></div>
           <div class="wall-colors">
-            <label>외벽 전체 색 <input name="walls" type="color"></label>
+            <div class="color-row"><label>외벽 전체 색 <input name="walls" type="color"></label><button type="button" class="color-reset" data-reset-color="walls" aria-label="외벽 전체 색 초기화" title="원래 색으로 초기화">초기화</button></div>
             <button type="button" name="applyWalls">양쪽 외벽에 같은 색 적용</button>
             <details>
               <summary>좌우 외벽 색</summary>
-              <label>오른쪽 <input name="right" type="color"></label>
-              <label>왼쪽 <input name="left" type="color"></label>
+              <div class="color-row"><label>오른쪽 <input name="right" type="color"></label><button type="button" class="color-reset" data-reset-color="right" aria-label="오른쪽 외벽 색 초기화" title="원래 색으로 초기화">초기화</button></div>
+              <div class="color-row"><label>왼쪽 <input name="left" type="color"></label><button type="button" class="color-reset" data-reset-color="left" aria-label="왼쪽 외벽 색 초기화" title="원래 색으로 초기화">초기화</button></div>
             </details>
+          </div>
+          <div class="accessory-colors" hidden>
+            <div class="color-row"><label>부속물 색상 <input name="accessoryColor" type="color" value="#b19972"></label><button type="button" class="color-reset" data-reset-color="accessoryColor" aria-label="부속물 색상 초기화" title="원래 색으로 초기화">초기화</button></div>
           </div>
           <div class="building-actions">
             <button type="button" name="swapBuilding">이동 / 위치 교환</button>
@@ -375,6 +378,12 @@
       const idleMessage = "드래그 · 방향키로 이동 / 휠로 확대·축소";
       const defaultFacade = ["#414961", "#242c44", "#323b55"];
       const editableColors = ["roof", "right", "left"];
+      const colorResetGroups={
+        buildingColor:["roof","right","left"],walls:["right","left"],
+        roof:["roof"],right:["right"],left:["left"],
+        windowLight:["windowLight"],accessoryColor:["accessoryColor"]
+      };
+      const colorResetButtons=[...editor.querySelectorAll("[data-reset-color]")];
       const field = name => editor.elements.namedItem(name);
       const heightWarning = root.querySelector("#height-range-warning");
       const storageKey = "sound-city-designs-v1";
@@ -1303,6 +1312,17 @@
         field("right").value = field("walls").value;
         field("left").value = field("walls").value;
       }
+      function originalColorValues() {
+        const type=field("buildingType").value;
+        const original=selected?.defaultDesign ?? {};
+        const sameType=parts.normalize(original).buildingType===type;
+        const typeFacade=parts.types[type]?.facade ?? (type==="artdeco"
+          ? ["#393c43","#20232c","#30343d"] : defaultFacade);
+        const facade=(sameType ? original.facade : null) ?? typeFacade;
+        const extension=parts.normalize(sameType ? original : {buildingType:type});
+        return {roof:facade[0],right:facade[1],left:facade[2],
+          windowLight:extension.windowLight,accessoryColor:extension.accessoryColor};
+      }
       function fillDesignEditor(design) {
         heightWarning.hidden=true;
         heightWarning.textContent="";
@@ -1615,6 +1635,12 @@
       }
       let shapePreviewPattern;
       function refreshChoices(renderImages = false) {
+        root.querySelector(".accessory-colors").hidden=!["house","duplex","apartment"].includes(field("buildingType").value);
+        const originals=originalColorValues();
+        for(const button of colorResetButtons) {
+          button.disabled=!selected || colorResetGroups[button.dataset.resetColor]
+            .every(name=>field(name).value.toLowerCase()===originals[name].toLowerCase());
+        }
         refreshApplyButton();
         const currentPattern=field("windows").value || "grid";
         const updateShapes=renderImages || currentPattern!==shapePreviewPattern;
@@ -3426,6 +3452,21 @@
       });
       field("applyWalls").addEventListener("click", () => {
         field("walls").dispatchEvent(new Event("input", { bubbles:true }));
+      });
+      for(const button of colorResetButtons)button.addEventListener("click",()=>{
+        if(!selected)return;
+        const defaults=originalColorValues();
+        const names=colorResetGroups[button.dataset.resetColor];
+        if(names.every(name=>field(name).value.toLowerCase()===defaults[name].toLowerCase()))return;
+        resetDraft ??= {design:readDesign(),label:"색상 초기화"};
+        clearRedo();
+        names.forEach(name=>{field(name).value=defaults[name];});
+        syncWallColor();
+        refreshChoices();
+        invalidateWorldPreview();
+        draw();
+        undoButton.disabled=false;
+        showStatus(button.getAttribute("aria-label")+" · 적용을 누르면 저장돼");
       });
       function resetCopyButton() {
         field("copyDesign").textContent="디자인 복사";
